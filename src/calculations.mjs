@@ -35,3 +35,8 @@ export function hexBytes(raw){const s=String(raw).replace(/\s/g,'');if(!/^(?:[0-
 export function byteSwap(raw,width){const a=hexBytes(raw);if(![2,4].includes(width)||a.length%width)throw new RangeError('Longitud incompatible');for(let i=0;i<a.length;i+=width)a.subarray(i,i+width).reverse();return Array.from(a,x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase()}
 export function checksum8(a){return a.reduce((s,x)=>(s+x)&255,0)}
 export function compareBytes(a,b){let count=0,first=[];for(let i=0;i<Math.max(a.length,b.length);i++)if(a[i]!==b[i]){count++;if(first.length<100)first.push(i)}return {count,first}}
+
+export function crc(a,kind){let c=kind===8?0:kind===16?65535:0xffffffff;if(![8,16,32].includes(kind))throw new RangeError('CRC inválido');for(const b of a){if(kind===32){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}else{c^=b<<(kind-8);for(let i=0;i<8;i++)c=((c<<1)^((c&(1<<(kind-1)))?(kind===8?7:0x1021):0))&((1<<kind)-1)}}return kind===32?(c^0xffffffff)>>>0:c}
+export function dtc(raw){const a=hexBytes(raw);if(a.length!==2)throw new RangeError('Se requieren dos bytes');return 'PCBU'[a[0]>>>6]+((a[0]>>>4)&3)+ (a[0]&15).toString(16).toUpperCase()+a[1].toString(16).padStart(2,'0').toUpperCase()}
+export function opamp(rf,ri,inverting){positive(rf);positive(ri);return inverting?-rf/ri:1+rf/ri}
+export function thermal(ambient,watts,theta){if(!Number.isFinite(ambient))throw new RangeError('Temperatura inválida');return ambient+positive(watts)*positive(theta)}
