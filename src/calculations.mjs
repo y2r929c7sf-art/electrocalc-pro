@@ -25,3 +25,8 @@ export function convertUnits(value,from,to){if(!Number.isFinite(value))throw new
 export function pwm(hz,duty){positive(hz);if(!Number.isFinite(duty)||duty<0||duty>100)throw new RangeError('Ciclo inválido');return {period:1/hz,on:duty/100/hz,off:(1-duty/100)/hz}}
 export function ntc(r25,beta,celsius){positive(r25);positive(beta);if(!Number.isFinite(celsius)||celsius<=-273.15)throw new RangeError('Temperatura inválida');return r25*Math.exp(beta*(1/(celsius+273.15)-1/298.15))}
 export function loadedDivider(v,r1,r2,load){return divider(v,r1,parallel([r2,load]))}
+
+export function parasitic(ma,hours){if(!Number.isFinite(ma)||ma<0)throw new RangeError('Corriente inválida');positive(hours);return ma*hours/1000}
+export function ptcLinear(r0,alpha,t0,t){positive(r0);positive(alpha);if(!Number.isFinite(t0)||!Number.isFinite(t))throw new RangeError('Temperatura inválida');return positive(r0*(1+alpha*(t-t0)))}
+export function radix32(raw,base){const s=String(raw).trim();const patterns={2:/^[01]+$/,10:/^[0-9]+$/,16:/^[0-9a-f]+$/i};if(!Object.hasOwn(patterns,base)||!patterns[base].test(s)||s.length>32)throw new RangeError('Número inválido');const n=parseInt(s,base);if(!Number.isSafeInteger(n)||n>0xffffffff)throw new RangeError('Fuera de 32 bits');return n}
+export function bitOps(a,b){a=radix32(a,16);b=radix32(b,16);return {and:(a&b)>>>0,or:(a|b)>>>0,xor:(a^b)>>>0,not:(~a)>>>0}}
