@@ -9,6 +9,7 @@ concurrency:
 jobs:
   package:
     runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +24,7 @@ jobs:
           cp -r src vendor preview/
           test -s preview/vendor/ocr/eng.traineddata.gz
       - run: npm install --no-save playwright@1.56.1
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright --version
       - run: |
           for engine in chromium webkit; do
             python3 -m http.server 8080 --directory preview > /tmp/preview.log 2>&1 &
