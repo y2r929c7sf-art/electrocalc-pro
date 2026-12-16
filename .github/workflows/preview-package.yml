@@ -3,9 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [development-v2]
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   package:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
