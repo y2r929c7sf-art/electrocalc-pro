@@ -14,3 +14,6 @@ test('workshop formulas',()=>{const a=reactance(1000,.001,.000001);assert.ok(Mat
 
 import {inductorCode,convertUnits} from '../src/calculations.mjs';
 test('inductor and SI conversions',()=>{assert.equal(inductorCode('101'),100);assert.equal(inductorCode('4R7'),4.7);assert.equal(convertUnits(2,'k','base'),2000);assert.ok(Math.abs(convertUnits(100,'n','u')-.1)<1e-12);assert.throws(()=>inductorCode('ABC'));assert.throws(()=>convertUnits(1,'bad','base'))});
+
+import {pwm,ntc,loadedDivider} from '../src/calculations.mjs';
+test('automotive sensor and signal formulas',()=>{assert.deepEqual(pwm(100,25),{period:.01,on:.0025,off:.0075});assert.equal(ntc(10000,3950,25),10000);assert.ok(ntc(10000,3950,50)<10000);assert.equal(loadedDivider(12,1000,1000,1000),4);assert.throws(()=>pwm(100,101));assert.throws(()=>ntc(10000,3950,-274))});
