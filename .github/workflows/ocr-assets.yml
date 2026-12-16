@@ -1,0 +1,26 @@
+name: Offline OCR assets
+on:
+  workflow_dispatch:
+  push:
+    branches: [development-v2]
+    paths:
+      - scripts/vendor-ocr.sh
+      - .github/workflows/ocr-assets.yml
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash scripts/vendor-ocr.sh
+      - run: |
+          test -s vendor/ocr/tesseract.min.js
+          test -s vendor/ocr/worker.min.js
+          test -s vendor/ocr/tesseract-core.wasm.js
+          gzip -t vendor/ocr/eng.traineddata.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-ocr-assets
+          path: vendor/ocr/
