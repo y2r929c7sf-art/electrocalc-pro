@@ -18,6 +18,12 @@ jobs:
           cp index.html manifest.json sw.js icon.svg preview/
           cp -r src vendor preview/
           test -s preview/vendor/ocr/eng.traineddata.gz
+      - run: npm install --no-save playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8080 --directory preview > /tmp/preview.log 2>&1 &
+          for i in {1..20}; do curl -fs http://localhost:8080/ >/dev/null && break; sleep 1; done
+          node scripts/browser-smoke.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: electrocalc-v2-preview
