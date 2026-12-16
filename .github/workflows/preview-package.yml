@@ -1,0 +1,24 @@
+name: V2 preview package
+on:
+  workflow_dispatch:
+  push:
+    branches: [development-v2]
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/*.test.mjs
+      - run: bash scripts/vendor-ocr.sh
+      - run: |
+          mkdir -p preview
+          cp index.html manifest.json sw.js icon.svg preview/
+          cp -r src vendor preview/
+          test -s preview/vendor/ocr/eng.traineddata.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: electrocalc-v2-preview
+          path: preview/
