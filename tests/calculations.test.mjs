@@ -11,3 +11,6 @@ test('advanced calculators',()=>{assert.equal(rc(1000,.001).seconds,1);assert.ok
 
 import {reactance,resonance,shunt,cableDrop,batteryUse} from '../src/calculations.mjs';
 test('workshop formulas',()=>{const a=reactance(1000,.001,.000001);assert.ok(Math.abs(a.xl-6.2831853)<1e-6);assert.ok(Math.abs(a.xc-159.154943)<1e-6);assert.ok(Math.abs(resonance(.001,.000001)-5032.92121)<.001);assert.deepEqual(shunt(50,10),{ohms:.005,watts:.5});assert.ok(Math.abs(cableDrop(5,2,10).volts-.862)<1e-9);assert.equal(batteryUse(60,2),30);assert.throws(()=>cableDrop(5,0,10))});
+
+import {inductorCode,convertUnits} from '../src/calculations.mjs';
+test('inductor and SI conversions',()=>{assert.equal(inductorCode('101'),100);assert.equal(inductorCode('4R7'),4.7);assert.equal(convertUnits(2,'k','base'),2000);assert.ok(Math.abs(convertUnits(100,'n','u')-.1)<1e-12);assert.throws(()=>inductorCode('ABC'));assert.throws(()=>convertUnits(1,'bad','base'))});
