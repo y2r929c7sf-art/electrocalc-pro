@@ -11,6 +11,13 @@ try {
  await page.reload({waitUntil:'networkidle'});
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  assert.ok((await page.locator('body').innerText()).length>100);
+ assert.equal(await page.locator('#nav button').count(),50);
+ for(let j=0;j<50;j++){await page.locator('#nav button').nth(j).click();assert.ok((await page.locator('#main h2').innerText()).length>0);const out=page.locator('#out');if(await out.count())assert.ok((await out.innerText()).trim().length>0,'Empty output for tool '+j)}
+ await page.locator('#nav button').nth(2).click();
+ assert.match(await page.locator('#out').innerText(),/4[.,]7 kΩ/);
+ await page.locator('#toolSearch').fill('checksum');
+ assert.ok(await page.locator('#nav button:visible').count()>0);
+ await page.locator('#toolSearch').fill('');
  const prepared=await page.evaluate(async()=>{const ch=new MessageChannel();return await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('OCR preparation timeout')),180000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};navigator.serviceWorker.controller.postMessage({type:'PREPARE_OCR'},[ch.port2])})});
  assert.equal(prepared.ok,true,prepared.error);
  await context.setOffline(true);
