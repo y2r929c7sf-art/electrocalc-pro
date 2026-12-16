@@ -7,3 +7,5 @@ test('profile resists isolated bright pixels',()=>{const w=40,h=15,a=new Uint8Ar
 
 import {neutralGains,correctRGB} from '../src/vision.mjs';
 test('neutral reference calibration',()=>{assert.deepEqual(correctRGB([120,100,80],neutralGains([120,100,80])),[100,100,100]);assert.deepEqual(correctRGB([250,100,0],[2,1,1]),[255,100,0]);assert.throws(()=>neutralGains([0,100,100]));assert.throws(()=>neutralGains([255,255,255]))});
+
+test('metallic colors require review',()=>{const p=Array.from({length:12},(_,i)=>[i*20,i*20,i*20]);for(const i of [10,11]){const a=rankColor(p[i],p);assert.equal(a.guess,i);assert.ok(a.margin<.2)}});
