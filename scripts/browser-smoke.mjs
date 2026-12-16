@@ -15,11 +15,21 @@ try {
  for(let j=0;j<50;j++){await page.locator('#nav button').nth(j).click();assert.ok((await page.locator('#main h2').innerText()).length>0);const out=page.locator('#out');if(await out.count())assert.ok((await out.innerText()).trim().length>0,'Empty output for tool '+j)}
  await page.locator('#nav button').nth(2).click();
  assert.match(await page.locator('#out').innerText(),/4[.,]7 kΩ/);
+ await page.locator('#code').fill('103');
+ assert.match(await page.locator('#out').innerText(),/10 kΩ/);
  await page.locator('#languageToggle').click();
+ assert.equal(await page.locator('#code').inputValue(),'103');
+ assert.match(await page.locator('#out').innerText(),/10 kΩ/);
  assert.equal(await page.locator('#main h2').innerText(),'SMD to value');
  assert.equal(await page.locator('html').getAttribute('lang'),'en');
  await page.locator('#languageToggle').click();
  assert.equal(await page.locator('#main h2').innerText(),'SMD a valor');
+ assert.equal(await page.locator('#code').inputValue(),'103');
+ assert.match(await page.locator('#out').innerText(),/10 kΩ/);
+ await page.locator('#nav button').nth(6).click();
+ assert.match(await page.locator('#out').innerText(),/^6 V$/);
+ await page.locator('#nav button').nth(14).click();
+ assert.match(await page.locator('#out').innerText(),/24 W/);
  await page.locator('#toolSearch').fill('checksum');
  assert.ok(await page.locator('#nav button:visible').count()>0);
  await page.locator('#toolSearch').fill('');
