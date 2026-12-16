@@ -21,3 +21,7 @@ export function batteryUse(ah,amps){positive(ah);positive(amps);return ah/amps}
 
 export function inductorCode(code){const s=String(code).trim().toUpperCase();if(/^\d{3}$/.test(s))return Number(s.slice(0,2))*10**Number(s[2]);if(/^(?:\d+R\d*|R\d+)$/.test(s))return Number(s.replace('R','.'));throw new RangeError('Código no reconocido')}
 export function convertUnits(value,from,to){if(!Number.isFinite(value))throw new RangeError('Valor inválido');const scales={p:1e-12,n:1e-9,u:1e-6,m:1e-3,base:1,k:1e3,M:1e6,G:1e9};if(!Object.hasOwn(scales,from)||!Object.hasOwn(scales,to))throw new RangeError('Unidad inválida');return value*scales[from]/scales[to]}
+
+export function pwm(hz,duty){positive(hz);if(!Number.isFinite(duty)||duty<0||duty>100)throw new RangeError('Ciclo inválido');return {period:1/hz,on:duty/100/hz,off:(1-duty/100)/hz}}
+export function ntc(r25,beta,celsius){positive(r25);positive(beta);if(!Number.isFinite(celsius)||celsius<=-273.15)throw new RangeError('Temperatura inválida');return r25*Math.exp(beta*(1/(celsius+273.15)-1/298.15))}
+export function loadedDivider(v,r1,r2,load){return divider(v,r1,parallel([r2,load]))}
