@@ -1,3 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {median,sampleRGB,rankColor,validOrientation} from '../src/vision.mjs';
 test('robust samples',()=>{assert.equal(median([1,200,2]),2);assert.deepEqual(sampleRGB(new Uint8Array([10,20,30,255]),1,1,0,0),[10,20,30]);assert.equal(rankColor([10,10,10],[[0,0,0],[255,255,255]]).guess,0)});
 test('orientation rules',()=>{assert.equal(validOrientation([1,0,2,10]),true);assert.equal(validOrientation([10,2,0,1]),false);assert.equal(validOrientation([1,0,2,10,9]),false)});
+
+import {lineProfile} from '../src/vision.mjs';
+test('profile resists isolated bright pixels',()=>{const w=40,h=15,a=new Uint8Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,v=x>=15&&x<25?20:180;a.set([v,v,v,255],i)}a.set([255,255,255,255],(7*w+20)*4);const p=lineProfile(a,w,h,{x:2,y:7},{x:37,y:7},[[20,20,20],[180,180,180]]);assert.equal(p[100].guess,0);assert.equal(p[0].guess,1)});
