@@ -25,8 +25,14 @@ try {
  await page.locator('#toolSearch').fill('');
  const prepared=await page.evaluate(async()=>{const ch=new MessageChannel();return await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('OCR preparation timeout')),180000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();resolve(e.data)};navigator.serviceWorker.controller.postMessage({type:'PREPARE_OCR'},[ch.port2])})});
  assert.equal(prepared.ok,true,prepared.error);
- await context.setOffline(true);
- await page.reload({waitUntil:'load'});
+ // Stop the actual origin server instead of relying on WebKit offline emulation.
+ const {kill}=await import('node:process');
+ if(!process.env.TEST_SERVER_PID)throw Error('TEST_SERVER_PID required');
+ kill(Number(process.env.TEST_SERVER_PID),'SIGTERM');
+ await new Promise(r=>setTimeout(r,500));
+ await assert.rejects(fetch('http://localhost:8080/'));
+ await page.goto('http://localhost:8080/',{waitUntil:'load'});
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  assert.ok((await page.locator('body').innerText()).length>100);
  const code=await page.evaluate(async()=>{await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='./vendor/ocr/tesseract.min.js';s.onload=resolve;s.onerror=reject;document.head.append(s)});const base=new URL('./vendor/ocr/',location.href);const worker=await Tesseract.createWorker('eng',1,{workerPath:new URL('worker.min.js',base).href,corePath:base.href,langPath:base.href});try{const c=document.createElement('canvas');c.width=400;c.height=160;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,400,160);ctx.fillStyle='black';ctx.font='bold 100px Arial';ctx.fillText('472',80,115);await worker.setParameters({tessedit_char_whitelist:'0123456789',tessedit_pageseg_mode:'7'});return (await worker.recognize(c)).data.text.trim()}finally{await worker.terminate()}});
  assert.equal(code,'472');
