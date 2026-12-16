@@ -4,7 +4,7 @@ const engine=process.env.BROWSER==='webkit'?webkit:chromium;
 const browser=await engine.launch({headless:true});
 try {
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- const page=await context.newPage();
+ const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(30000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://localhost:8080/',{waitUntil:'networkidle'});
  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
@@ -15,6 +15,11 @@ try {
  for(let j=0;j<50;j++){await page.locator('#nav button').nth(j).click();assert.ok((await page.locator('#main h2').innerText()).length>0);const out=page.locator('#out');if(await out.count())assert.ok((await out.innerText()).trim().length>0,'Empty output for tool '+j)}
  await page.locator('#nav button').nth(2).click();
  assert.match(await page.locator('#out').innerText(),/4[.,]7 kΩ/);
+ await page.locator('#languageToggle').click();
+ assert.equal(await page.locator('#main h2').innerText(),'SMD to value');
+ assert.equal(await page.locator('html').getAttribute('lang'),'en');
+ await page.locator('#languageToggle').click();
+ assert.equal(await page.locator('#main h2').innerText(),'SMD a valor');
  await page.locator('#toolSearch').fill('checksum');
  assert.ok(await page.locator('#nav button:visible').count()>0);
  await page.locator('#toolSearch').fill('');
