@@ -18,3 +18,6 @@ export function resonance(l,c){positive(l);positive(c);return 1/(2*Math.PI*Math.
 export function shunt(mv,amps){positive(mv);positive(amps);return {ohms:mv/1000/amps,watts:mv/1000*amps}}
 export function cableDrop(length,area,amps){positive(length);positive(area);positive(amps);const ohms=.01724*2*length/area;return {ohms,volts:ohms*amps,watts:ohms*amps**2}}
 export function batteryUse(ah,amps){positive(ah);positive(amps);return ah/amps}
+
+export function inductorCode(code){const s=String(code).trim().toUpperCase();if(/^\d{3}$/.test(s))return Number(s.slice(0,2))*10**Number(s[2]);if(/^(?:\d+R\d*|R\d+)$/.test(s))return Number(s.replace('R','.'));throw new RangeError('Código no reconocido')}
+export function convertUnits(value,from,to){if(!Number.isFinite(value))throw new RangeError('Valor inválido');const scales={p:1e-12,n:1e-9,u:1e-6,m:1e-3,base:1,k:1e3,M:1e6,G:1e9};if(!Object.hasOwn(scales,from)||!Object.hasOwn(scales,to))throw new RangeError('Unidad inválida');return value*scales[from]/scales[to]}
