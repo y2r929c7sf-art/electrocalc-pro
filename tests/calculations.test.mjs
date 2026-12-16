@@ -23,3 +23,6 @@ test('digital and workshop tools',()=>{assert.equal(parasitic(50,24),1.2);assert
 
 import {hexBytes,byteSwap,checksum8,compareBytes} from '../src/calculations.mjs';
 test('binary utilities',()=>{assert.equal(byteSwap('12 34 AB CD',2),'34 12 CD AB');assert.equal(byteSwap('12 34 AB CD',4),'CD AB 34 12');assert.equal(checksum8(hexBytes('01 02 FF')),2);assert.deepEqual(compareBytes(hexBytes('12 34'),hexBytes('12 35 FF')),{count:2,first:[1,2]});assert.throws(()=>hexBytes('ABC'));assert.throws(()=>byteSwap('12',2))});
+
+import {crc,dtc,opamp,thermal} from '../src/calculations.mjs';
+test('CRC standard check vectors and electronics',()=>{const a=new TextEncoder().encode('123456789');assert.equal(crc(a,8),0xF4);assert.equal(crc(a,16),0x29B1);assert.equal(crc(a,32),0xCBF43926);assert.equal(dtc('01 23'),'P0123');assert.equal(dtc('C1 00'),'U0100');assert.equal(opamp(10000,1000,true),-10);assert.equal(opamp(10000,1000,false),11);assert.equal(thermal(25,1,50),75)});
