@@ -30,3 +30,8 @@ export function parasitic(ma,hours){if(!Number.isFinite(ma)||ma<0)throw new Rang
 export function ptcLinear(r0,alpha,t0,t){positive(r0);positive(alpha);if(!Number.isFinite(t0)||!Number.isFinite(t))throw new RangeError('Temperatura inválida');return positive(r0*(1+alpha*(t-t0)))}
 export function radix32(raw,base){const s=String(raw).trim();const patterns={2:/^[01]+$/,10:/^[0-9]+$/,16:/^[0-9a-f]+$/i};if(!Object.hasOwn(patterns,base)||!patterns[base].test(s)||s.length>32)throw new RangeError('Número inválido');const n=parseInt(s,base);if(!Number.isSafeInteger(n)||n>0xffffffff)throw new RangeError('Fuera de 32 bits');return n}
 export function bitOps(a,b){a=radix32(a,16);b=radix32(b,16);return {and:(a&b)>>>0,or:(a|b)>>>0,xor:(a^b)>>>0,not:(~a)>>>0}}
+
+export function hexBytes(raw){const s=String(raw).replace(/\s/g,'');if(!/^(?:[0-9a-f]{2})+$/i.test(s)||s.length>2000000)throw new RangeError('Hexadecimal inválido');return Uint8Array.from(s.match(/../g),x=>parseInt(x,16))}
+export function byteSwap(raw,width){const a=hexBytes(raw);if(![2,4].includes(width)||a.length%width)throw new RangeError('Longitud incompatible');for(let i=0;i<a.length;i+=width)a.subarray(i,i+width).reverse();return Array.from(a,x=>x.toString(16).padStart(2,'0')).join(' ').toUpperCase()}
+export function checksum8(a){return a.reduce((s,x)=>(s+x)&255,0)}
+export function compareBytes(a,b){let count=0,first=[];for(let i=0;i<Math.max(a.length,b.length);i++)if(a[i]!==b[i]){count++;if(first.length<100)first.push(i)}return {count,first}}
