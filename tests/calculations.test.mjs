@@ -17,3 +17,6 @@ test('inductor and SI conversions',()=>{assert.equal(inductorCode('101'),100);as
 
 import {pwm,ntc,loadedDivider} from '../src/calculations.mjs';
 test('automotive sensor and signal formulas',()=>{assert.deepEqual(pwm(100,25),{period:.01,on:.0025,off:.0075});assert.equal(ntc(10000,3950,25),10000);assert.ok(ntc(10000,3950,50)<10000);assert.equal(loadedDivider(12,1000,1000,1000),4);assert.throws(()=>pwm(100,101));assert.throws(()=>ntc(10000,3950,-274))});
+
+import {parasitic,ptcLinear,radix32,bitOps} from '../src/calculations.mjs';
+test('digital and workshop tools',()=>{assert.equal(parasitic(50,24),1.2);assert.equal(ptcLinear(100,.00385,0,100),138.5);assert.equal(radix32('FFFFFFFF',16),4294967295);assert.deepEqual(bitOps('FF','0F'),{and:15,or:255,xor:240,not:4294967040});assert.throws(()=>radix32('102',2));assert.throws(()=>radix32('100000000',16))});
