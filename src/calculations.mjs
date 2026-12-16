@@ -12,3 +12,9 @@ export function rc(r,c){positive(r);positive(c);return {seconds:r*c,hz:1/(2*Math
 export function timer555(r1,r2,c){positive(r1);positive(r2);positive(c);const high=Math.LN2*(r1+r2)*c,low=Math.LN2*r2*c;return {high,low,hz:1/(high+low),duty:100*high/(high+low)}}
 export function power(v,i){positive(v);positive(i);return {watts:v*i,ohms:v/i}}
 export function frequency(hz){positive(hz);return {seconds:1/hz,milliseconds:1000/hz}}
+
+export function reactance(hz,l,c){positive(hz);positive(l);positive(c);return {xl:2*Math.PI*hz*l,xc:1/(2*Math.PI*hz*c)}}
+export function resonance(l,c){positive(l);positive(c);return 1/(2*Math.PI*Math.sqrt(l*c))}
+export function shunt(mv,amps){positive(mv);positive(amps);return {ohms:mv/1000/amps,watts:mv/1000*amps}}
+export function cableDrop(length,area,amps){positive(length);positive(area);positive(amps);const ohms=.01724*2*length/area;return {ohms,volts:ohms*amps,watts:ohms*amps**2}}
+export function batteryUse(ah,amps){positive(ah);positive(amps);return ah/amps}
