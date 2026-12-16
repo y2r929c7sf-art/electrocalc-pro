@@ -5,3 +5,6 @@ test('SMD examples',()=>{for(const [a,b] of [['472',4700],['1001',1000],['4R7',4
 test('E96 codes',()=>{assert.equal(E96.length,96);for(let i=0;i<96;i++)assert.equal(smd(String(i+1).padStart(2,'0')+'A'),E96[i])});
 test('circuits',()=>{assert.equal(series([100,220]),320);assert.equal(parallel([100,100]),50);assert.equal(divider(12,1000,1000),6);assert.deepEqual(led(12,2,20),{ohms:500,watts:.2});assert.equal(capacitor('104'),100000);assert.deepEqual(bands([1,0],2,5),{ohms:1000,min:950,max:1050})});
 test('invalid inputs',()=>{for(const f of [()=>series([]),()=>parallel([0]),()=>divider(12,-1,1),()=>led(2,3,20),()=>bands([0,1],2),()=>capacitor('ABC')])assert.throws(f)});
+
+import {rc,timer555,power,frequency} from '../src/calculations.mjs';
+test('advanced calculators',()=>{assert.equal(rc(1000,.001).seconds,1);assert.ok(Math.abs(rc(1000,.001).hz-.159154943)<1e-9);assert.equal(frequency(50).milliseconds,20);assert.deepEqual(power(12,2),{watts:24,ohms:6});const t=timer555(1000,1000,.000001);assert.ok(Math.abs(t.duty-66.6666667)<1e-6);assert.ok(Math.abs(t.hz-480.898347)<1e-5);assert.throws(()=>rc(0,1))});
