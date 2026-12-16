@@ -20,3 +20,6 @@ test('automotive sensor and signal formulas',()=>{assert.deepEqual(pwm(100,25),{
 
 import {parasitic,ptcLinear,radix32,bitOps} from '../src/calculations.mjs';
 test('digital and workshop tools',()=>{assert.equal(parasitic(50,24),1.2);assert.equal(ptcLinear(100,.00385,0,100),138.5);assert.equal(radix32('FFFFFFFF',16),4294967295);assert.deepEqual(bitOps('FF','0F'),{and:15,or:255,xor:240,not:4294967040});assert.throws(()=>radix32('102',2));assert.throws(()=>radix32('100000000',16))});
+
+import {hexBytes,byteSwap,checksum8,compareBytes} from '../src/calculations.mjs';
+test('binary utilities',()=>{assert.equal(byteSwap('12 34 AB CD',2),'34 12 CD AB');assert.equal(byteSwap('12 34 AB CD',4),'CD AB 34 12');assert.equal(checksum8(hexBytes('01 02 FF')),2);assert.deepEqual(compareBytes(hexBytes('12 34'),hexBytes('12 35 FF')),{count:2,first:[1,2]});assert.throws(()=>hexBytes('ABC'));assert.throws(()=>byteSwap('12',2))});
