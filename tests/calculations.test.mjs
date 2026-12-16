@@ -8,3 +8,6 @@ test('invalid inputs',()=>{for(const f of [()=>series([]),()=>parallel([0]),()=>
 
 import {rc,timer555,power,frequency} from '../src/calculations.mjs';
 test('advanced calculators',()=>{assert.equal(rc(1000,.001).seconds,1);assert.ok(Math.abs(rc(1000,.001).hz-.159154943)<1e-9);assert.equal(frequency(50).milliseconds,20);assert.deepEqual(power(12,2),{watts:24,ohms:6});const t=timer555(1000,1000,.000001);assert.ok(Math.abs(t.duty-66.6666667)<1e-6);assert.ok(Math.abs(t.hz-480.898347)<1e-5);assert.throws(()=>rc(0,1))});
+
+import {reactance,resonance,shunt,cableDrop,batteryUse} from '../src/calculations.mjs';
+test('workshop formulas',()=>{const a=reactance(1000,.001,.000001);assert.ok(Math.abs(a.xl-6.2831853)<1e-6);assert.ok(Math.abs(a.xc-159.154943)<1e-6);assert.ok(Math.abs(resonance(.001,.000001)-5032.92121)<.001);assert.deepEqual(shunt(50,10),{ohms:.005,watts:.5});assert.ok(Math.abs(cableDrop(5,2,10).volts-.862)<1e-9);assert.equal(batteryUse(60,2),30);assert.throws(()=>cableDrop(5,0,10))});
