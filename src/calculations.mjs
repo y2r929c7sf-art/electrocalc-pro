@@ -7,3 +7,8 @@ export function divider(v,a,b){if(!Number.isFinite(v))throw new RangeError('Volt
 export function led(v,f,ma){positive(v);positive(ma);if(!Number.isFinite(f)||f<0||f>=v)throw new RangeError('Voltaje directo inválido');const i=ma/1000;return {ohms:(v-f)/i,watts:(v-f)*i}}
 export function capacitor(code){if(!/^\d{3}$/.test(code))throw new RangeError('Código inválido');return +code.slice(0,2)*10**+code[2]}
 export function bands(digits,exponent,tolerance=20){if(!Array.isArray(digits)||![2,3].includes(digits.length)||digits[0]===0||digits.some(x=>!Number.isInteger(x)||x<0||x>9)||!Number.isInteger(exponent)||exponent< -2||exponent>9||![.05,.1,.25,.5,1,2,5,10,20].includes(tolerance))throw new RangeError('Bandas inválidas');const ohms=Number(digits.join(''))*10**exponent;return {ohms,min:ohms*(1-tolerance/100),max:ohms*(1+tolerance/100)}}
+
+export function rc(r,c){positive(r);positive(c);return {seconds:r*c,hz:1/(2*Math.PI*r*c)}}
+export function timer555(r1,r2,c){positive(r1);positive(r2);positive(c);const high=Math.LN2*(r1+r2)*c,low=Math.LN2*r2*c;return {high,low,hz:1/(high+low),duty:100*high/(high+low)}}
+export function power(v,i){positive(v);positive(i);return {watts:v*i,ohms:v/i}}
+export function frequency(hz){positive(hz);return {seconds:1/hz,milliseconds:1000/hz}}
