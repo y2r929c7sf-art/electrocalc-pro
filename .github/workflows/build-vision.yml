@@ -1,0 +1,65 @@
+name: Build and verify ElectroScan models
+on:
+  push:
+    branches: [vision-engine-v2]
+    paths:
+      - '.github/workflows/build-vision.yml'
+      - 'scripts/export_model.py'
+      - 'scripts/train_local.py'
+      - 'scripts/vision-smoke.py'
+      - 'scripts/vision-browser-smoke.py'
+      - 'preview-v2/src/electroscan.mjs'
+      - 'preview-v2/index.html'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: vision-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install export dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 torchvision==0.29.2
+          python -m pip install ultralytics==8.4.247 onnx==1.24.0 onnxruntime==1.32.0
+      - name: Export pinned PCB model and train specialized local classifier
+        env:
+          YOLO_CONFIG_DIR: /tmp/ultralytics
+        run: |
+          mkdir -p preview-v2/vendor/vision
+          curl --fail --location --retry 3 --max-time 180 \
+            https://media.githubusercontent.com/media/wangshnegqi/pcb-component-detection-dataset-yolo/0d7ae7310fa607389779b6132285336ad73e96e1/models/yolov8s_pcb_best.pt -o /tmp/pcb.pt
+          python scripts/export_model.py /tmp/pcb.pt preview-v2/vendor/vision/pcb.onnx
+          python scripts/train_local.py preview-v2/vendor/vision/axial.onnx
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/wangshnegqi/pcb-component-detection-dataset-yolo/0d7ae7310fa607389779b6132285336ad73e96e1/LICENSE -o preview-v2/vendor/vision/LICENSE-PCB
+          npm install --prefix /tmp/electroscan-runtime --no-audit --no-fund onnxruntime-web@1.22.0
+          cp /tmp/electroscan-runtime/node_modules/onnxruntime-web/dist/ort.wasm.min.mjs preview-v2/vendor/vision/
+          cp /tmp/electroscan-runtime/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm} preview-v2/vendor/vision/
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/LICENSE -o preview-v2/vendor/vision/LICENSE-ONNX
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/ThirdPartyNotices.txt -o preview-v2/vendor/vision/THIRD-PARTY-ONNX
+          python scripts/vision-smoke.py
+      - name: Verify Chromium and WebKit mobile UI
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium webkit
+          python -m http.server 8765 >/tmp/electroscan-server.log 2>&1 &
+          python scripts/vision-browser-smoke.py
+      - name: Commit verified runtime assets to staging branch
+        if: github.ref == 'refs/heads/vision-engine-v2'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add preview-v2/vendor/vision
+          git diff --cached --quiet && exit 0
+          git commit -m 'Build verified browser vision assets'
+          git push origin HEAD:vision-engine-v2
