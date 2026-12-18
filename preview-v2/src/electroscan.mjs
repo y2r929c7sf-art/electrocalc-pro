@@ -96,9 +96,9 @@ export function capacitorEvidence(canvas,x,y){
  // Saturated oval body region; not a narrow stripe on a resistor.
  const mask=new Uint8Array(w*h);for(let i=0;i<w*h;i++){const a=i*4;mask[i]=data[a]-data[a+1]>20&&data[a]-data[a+2]>35&&data[a]>120?1:0}
  for(let i=0;i<mask.length;i++){if(!mask[i])continue;const q=[i];mask[i]=0;let minX=w,minY=h,maxX=0,maxY=0,rr=0,gg=0,bb=0;
-  for(let j=0;j<q.length;j++){const a=q[j],px=a%w,py=Math.floor(a/w);minX=Math.min(minX,px);maxX=Math.max(maxX,px);minY=Math.min(minY,py);maxY=Math.max(maxY,py);rr+=data[a*4];gg+=data[a*4+1];bb+=data[a*4+2];for(const [nx,ny] of [[px-1,py],[px+1,py],[px,py-1],[px,py+1]]){if(nx>=0&&nx<w&&ny>=0&&ny<h&&mask[ny*w+nx]){mask[ny*w+nx]=0;q.push(ny*w+nx)}}}
+  for(let j=0;j<q.length;j++){const a=q[j],px=a%w,py=Math.floor(a/w);minX=Math.min(minX,px);maxX=Math.max(maxX,px);minY=Math.min(minY,py);maxY=Math.max(maxY,py);rr+=data[a*4];gg+=data[a*4+1];bb+=data[a*4+2];for(const [nx,ny] of [[px-1,py],[px+1,py],[px,py-1],[px,py+1],[px-1,py-1],[px+1,py-1],[px-1,py+1],[px+1,py+1]]){if(nx>=0&&nx<w&&ny>=0&&ny<h&&mask[ny*w+nx]){mask[ny*w+nx]=0;q.push(ny*w+nx)}}}
   const bw=maxX-minX+1,bh=maxY-minY+1,ratio=Math.max(bw,bh)/Math.min(bw,bh),n=q.length;
-  if(Math.min(bw,bh)<27*scale||ratio<1.25||ratio>2.6||n/(bw*bh)<.59||rr/n-gg/n<34||gg/n-bb/n<15||tx<minX-5*scale||tx>maxX+5*scale||ty<minY-5*scale||ty>maxY+5*scale)continue;
+  if(Math.min(bw,bh)<27*scale||ratio<1.25||ratio>2.6||n/(bw*bh)<.59||rr/n-gg/n<34||gg/n-bb/n<(rr/n-gg/n>55?8:15)||tx<minX-5*scale||tx>maxX+5*scale||ty<minY-5*scale||ty>maxY+5*scale)continue;
   if(!best||n>best.area)best={kind:'Condensador',source:'Cuerpo radial probable',x:l+minX,y:t+minY,w:bw,h:bh,score:.8,area:n};
  }
  let ringBest=null,ringScore=0;
@@ -220,7 +220,7 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
    if(local&&['Resistencia','Diodo','Condensador'].includes(local.kind)&&(!global||global.kind===local.kind))result=local;
    if(local&&global&&local.kind!==global.kind&&global.kind!=='Circuito integrado')result=null;
    if(axial&&(!global||global.kind==='Resistencia'))result=axial;
-   if(cap&&(!global||global.kind!=='Circuito integrado'))result=cap;
+   if(cap&&(!global||global.kind!=='Circuito integrado')&&(!axial||axial.stripes.length<3))result=cap;
    showBox(clampBox(manualBox||result||fallback(x,y)));
    setStatus(errors===2?'No se pudo cargar el motor. Comprueba la conexión y vuelve a intentar.':result?'Pieza seleccionada.':'No se pudo identificar con suficiente evidencia.');
    renderResult(result,token);
