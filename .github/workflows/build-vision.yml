@@ -29,10 +29,12 @@ jobs:
         with:
           node-version: '22'
       - name: Install export dependencies
+        if: ${{ hashFiles('preview-v2/vendor/vision/pcb.onnx') == '' || hashFiles('preview-v2/vendor/vision/axial.onnx') == '' || contains(github.event.head_commit.modified, 'scripts/export_model.py') || contains(github.event.head_commit.modified, 'scripts/train_local.py') }}
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0 torchvision==0.29.2
           python -m pip install ultralytics==8.4.247 onnx==1.24.0 onnxruntime==1.32.0
       - name: Export pinned PCB model and train specialized local classifier
+        if: ${{ hashFiles('preview-v2/vendor/vision/pcb.onnx') == '' || hashFiles('preview-v2/vendor/vision/axial.onnx') == '' || contains(github.event.head_commit.modified, 'scripts/export_model.py') || contains(github.event.head_commit.modified, 'scripts/train_local.py') }}
         env:
           YOLO_CONFIG_DIR: /tmp/ultralytics
         run: |
@@ -47,6 +49,9 @@ jobs:
           cp /tmp/electroscan-runtime/node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm} preview-v2/vendor/vision/
           curl --fail --location --retry 3 https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/LICENSE -o preview-v2/vendor/vision/LICENSE-ONNX
           curl --fail --location --retry 3 https://raw.githubusercontent.com/microsoft/onnxruntime/v1.22.0/ThirdPartyNotices.txt -o preview-v2/vendor/vision/THIRD-PARTY-ONNX
+      - name: Validate saved model shapes
+        run: |
+          python -m pip install onnxruntime==1.32.0 pillow
           python scripts/vision-smoke.py
       - name: Verify Chromium and WebKit mobile UI
         run: |
