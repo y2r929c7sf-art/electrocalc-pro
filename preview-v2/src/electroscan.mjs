@@ -116,6 +116,125 @@ export function capacitorEvidence(canvas,x,y){
  }
  return ringBest||best;
 }
+// Read continuous transverse colour bands on a light cylindrical body, at
+// multiple scales and orientations. Require repeated bands and body/background
+// contrast; never infer a resistance from a single coloured region.
+const bandNames=['Negro','Marrón','Rojo','Naranja','Amarillo','Verde','Azul','Violeta','Gris','Blanco','Dorado','Plateado'];
+function colourBand(rgb,body){
+ const [r,g,b]=rgb,hi=Math.max(...rgb),lo=Math.min(...rgb),sat=hi-lo,mean=(r+g+b)/3;
+ if(hi<85)return 0;
+ if(sat<25){if(mean<110)return 0;if(mean<165)return 8;return null}
+ if(b>r*1.28&&b>g*1.15&&b-r>45)return 6;
+ if(g>r*1.24&&g>b*1.15&&g-r>35)return 5;
+ if(b>g*1.18&&r>g*1.17&&sat>35)return 7;
+ // Brown is a darker, less saturated orange; compare green/blue before red.
+ if(r>g*1.06&&g>b*1.16&&r-b>43){
+  if(g>145&&r>170&&g/r>.76&&g-b>32){if(g/r>.88&&b/g<.55)return 4;return 10}
+  if(r<160&&g<125)return 1;
+  if(g<165&&r<229&&g/b<1.65)return 1;
+  if(r>200&&g>b*1.45&&g-b>45)return 3;
+ }
+ if(r>g*1.35&&r>b*1.27&&r-b>45)return 2;
+ return null;
+}
+function validResistanceBands(a){
+ if(![4,5,6].includes(a.length)||a[0]<1||a[0]>9)return false;
+ const d=a.length>=5?3:2;
+ return a.slice(0,d).every(n=>n>=0&&n<=9)&&a[d]>=0&&a[d]<=11&&[1,2,5,6,7,8,10,11].includes(a[d+1])&&(a.length!==6||a[5]<=8);
+}
+export function colourBandEvidence(canvas,x,y,manual){
+ // Use a bounded working image, not an upscaled screenshot. A band must span
+ // multiple sample columns and multiple rows of the resistor body.
+ const scale=Math.min(1,1200/Math.max(canvas.width,canvas.height));
+ const c=document.createElement('canvas');c.width=Math.round(canvas.width*scale);c.height=Math.round(canvas.height*scale);
+ const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,0,0,c.width,c.height);
+ const W=c.width,H=c.height,raw=ctx.getImageData(0,0,W,H).data;
+ const at=(a,b)=>{a=Math.round(a);b=Math.round(b);if(a<0||a>=W||b<0||b>=H)return null;const j=(b*W+a)*4;return [raw[j],raw[j+1],raw[j+2]]};
+ const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),med=ps=>[0,1,2].map(k=>median(ps.map(p=>p[k])));
+ const tx=x*scale,ty=y*scale,limit=manual?Math.min(Math.max(manual.w,manual.h)*scale*1.15,Math.hypot(W,H)):Math.min(Math.max(W,H)*.94,Math.min(W,H)*2.4);
+ let best=null;const competing=new Map();
+ for(const angle of [0,90,15,75,30,60,45,105,165,120,150,135]){
+  const rad=angle*Math.PI/180,co=Math.cos(rad),si=Math.sin(rad);
+  for(let w=25;w<=limit*1.04;w*=1.19){
+   if(w<34)continue;
+   const N=Math.min(100,Math.round(w)),dx=w/N;
+   for(const ratio of [2.35,2.9,3.5,4.3]){
+    const h=w/ratio;if(h<11)continue;
+    for(const shift of [0,-.10,.10]){
+     const cx=tx+w*shift*co,cy=ty+w*shift*si;
+     const pixel=(u,v)=>at(cx+u*co-v*si,cy+u*si+v*co);
+     // Reject boxes extending beyond the photograph and obviously non-body profiles.
+     if(!pixel(-w*.48,0)||!pixel(w*.48,0)||!pixel(0,-h*.48)||!pixel(0,h*.48))continue;
+     const rows=[];
+     for(let i=0;i<N;i++){
+      const u=(i+.5-N/2)*dx,p=[pixel(u,-h*.27),pixel(u,-h*.13),pixel(u,0),pixel(u,h*.13),pixel(u,h*.27)];
+      if(p.some(v=>!v)){rows.length=0;break}
+      rows.push(p);
+     }
+     if(rows.length!==N)continue;
+     const profile=rows.map(med),body=med(profile),lum=body.reduce((a,b)=>a+b)/3;
+     if(lum<135||Math.max(...body)-Math.min(...body)>85)continue;
+     const close=p=>distance(p,body)<48;
+     let bodyCount=0,edgeCount=0;
+     const hits=profile.map((p,i)=>{
+      if(close(p)){bodyCount++;if(i<N*.10||i>N*.90)edgeCount++;return false}
+      return rows[i].filter(q=>!close(q)).length>=4;
+     });
+     if(bodyCount<N*.40||edgeCount<N*.12)continue;
+     // First segment each physical band, then classify its core. A metallic
+     // highlight or edge gradient must not be counted as another band.
+     const runs=[];let bad=false;
+     for(let i=0;i<N;){if(!hits[i]){i++;continue}let j=i+1;while(j<N&&(hits[j]||j+1<N&&hits[j+1]))j++;
+      if(j-i>=Math.max(2,N*.018)&&j-i<N*.23){
+       const trim=Math.floor((j-i)*.22),ps=profile.slice(i+trim,j-trim),p=med(ps),k=colourBand(p,body);
+       if(k===null){bad=true;break}
+       // Require the core to have a coherent hue across the cylinder.
+       const good=rows.slice(i+trim,j-trim).flat().filter(q=>colourBand(q,body)===k||distance(p,q)<38).length;
+       const coherence=good/(ps.length*5);
+       if(coherence<.72){bad=true;break}
+       runs.push({k,i,j,c:(i+j)/2,coherence});
+      }else if(j-i>=N*.23){bad=true;break}
+      i=j;
+     }
+     if(bad)continue;
+     if(runs.length<4||runs.length>6||runs[0].i<N*.035||runs.at(-1).j>N*.965)continue;
+     if(runs.some((r,i)=>i&&r.i-runs[i-1].j<N*.025))continue;
+     const coverage=runs.reduce((n,r)=>n+r.j-r.i,0)/N;
+     if(coverage<.11||coverage>.50)continue;
+     const forward=runs.map(r=>r.k),reverse=[...forward].reverse(),f=validResistanceBands(forward),r=validResistanceBands(reverse);
+     if(!f&&!r)continue;
+     let bands,flipped=false;
+     if(f&&!r)bands=forward;else if(r&&!f){bands=reverse;flipped=true}
+     else {
+      // If both directions are electrically valid, use visibly separated
+      // tolerance band only; otherwise leave the value for confirmation.
+      const a=runs[1].i-runs[0].j,b=runs.at(-1).i-runs.at(-2).j;
+      if(Math.max(a,b)<1.5*Math.min(a,b))continue;
+      flipped=a>b;bands=flipped?reverse:forward;
+     }
+     // Body must contrast with surroundings on both long sides. Sample from
+     // light inter-band zones, not solder, bands or a silk screen.
+     let inside=0,outside=0,total=0;
+     for(let i=3;i<N-3;i+=2){if(!close(profile[i]))continue;const u=(i+.5-N/2)*dx;
+      for(const sign of [-1,1]){const p=pixel(u,sign*h*.40),q=pixel(u,sign*h*.72);if(!p||!q)continue;total++;inside+=close(p);outside+=!close(q)}
+     }
+     if(total<12||inside/total<.68||outside/total<.65)continue;
+     const score=inside/total+outside/total+bodyCount/N+.20*coverage+.45*runs.reduce((n,r)=>n+r.coherence,0)/runs.length;
+     if(score<2.48)continue;
+     const bw=1.10*Math.abs(w*co)+1.32*Math.abs(h*si),bh=1.10*Math.abs(w*si)+1.32*Math.abs(h*co);
+     const candidate={kind:'Resistencia',source:'Cuerpo axial y bandas de color',score:.9,evidenceScore:score,bodyBrightness:lum,bands,flipped,angle,x:(cx-bw/2)/scale,y:(cy-bh/2)/scale,w:bw/scale,h:bh/scale};
+     const key=bands.join(',');if(!competing.has(key)||competing.get(key).evidenceScore<score)competing.set(key,candidate);
+     if(!best||score>best.evidenceScore)best=candidate;
+    }
+   }
+  }
+ }
+ if(best){const alternatives=[...competing.values()].filter(a=>a.bands.join(',')!==best.bands.join(',')&&best.evidenceScore-a.evidenceScore<.07);
+  if(alternatives.length||best.bodyBrightness<175){best={...best,bandCandidates:[best.bands,...alternatives.map(a=>a.bands)],bands:null,source:'Cuerpo axial; colores por confirmar'};}
+ }
+ return best;
+}
+
 function stripeColor(rgb){
  const [r,g,b]=rgb,max=Math.max(...rgb),min=Math.min(...rgb),sat=max-min;
  if(max<72)return 0;
@@ -306,7 +425,8 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
   add('div',result?'Identificación orientativa · '+result.source:'No hay evidencia visual suficiente para reconocer esta pieza.','scan-muted');
   const preview=cropCanvas(cv,box);preview.className='scan-crop';card.append(preview);
   if(result?.smd&&result.marking){const val=decode(result.marking);add('p',formatOhms(val),'scan-title');add('p','Código detectado: '+result.marking);if(result.rawMarking)add('p','El OCR leyó '+result.rawMarking+'. La O puede ser 0; confirma el código antes de utilizar el valor.','scan-muted');add('p','Valor nominal interpretado del marcado. Confirma el texto y el tipo antes de usar el valor.','scan-muted');button('Confirmar o corregir código',()=>readCode(token,result.marking));}
-  else if(result&&result.kind==='Resistencia'){add('p','Si tiene bandas, confirma sus colores. Si tiene números, usa la lectura de código.');button('Leer bandas',()=>bandControls(token));}
+  else if(result?.bands){const val=bandValue(result.bands);add('p',formatOhms(val.ohms)+' · ±'+val.tolerance+' %','scan-title');add('p','Bandas detectadas: '+result.bands.map(b=>bandNames[b]).join(' · '));add('p','Valor nominal estimado por color. Confirma las bandas (especialmente dorado y amarillo) antes de usarlo.','scan-muted');button('Confirmar o corregir bandas',()=>bandControls(token));}
+  else if(result&&result.kind==='Resistencia'){add('p',result.bandCandidates?'Se detectaron bandas, pero la lectura de los colores no es suficientemente segura. Confirma los colores para calcular el valor.':'Si tiene bandas, confirma sus colores. Si tiene números, usa la lectura de código.');button('Leer bandas',()=>bandControls(token));}
   else if(result&&result.kind==='Diodo')add('p','Busca la referencia y la banda de polaridad. La imagen no distingue con certeza un rectificador, Zener o TVS.');
   else if(result&&result.kind==='Condensador')add('p','Una pieza radial de color también puede ser un LED u otro componente. La capacidad y el voltaje requieren un marcado legible o medición.');
   else if(result&&result.kind==='Circuito integrado')add('p','Lee la referencia impresa para buscar su ficha técnica.');
@@ -318,6 +438,8 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
   const token=++serial;lastTap={x,y};busy=true;adjust=false;mark.classList.remove('adjusting');$('scan-adjust').textContent='Ajustar área';card.hidden=true;showBox(manualBox||fallback(x,y));$('scan-adjust').disabled=false;$('scan-clear').disabled=false;setStatus('Analizando la pieza… La primera carga puede tardar.');
   try{
    let local=null,global=null,errors=0,ocrAttempted=false;
+   const coloured=colourBandEvidence(cv,x,y,manualBox);
+   if(coloured){const selected=clampBox(manualBox||coloured);showBox(selected);setStatus('Bandas de resistencia detectadas.');renderResult(coloured,token);card.scrollIntoView({block:'nearest',behavior:'smooth'});return}
    const pack=smdPackageEvidence(cv,x,y);
    const readSmd=async(candidate,hasPackage)=>{
     if(!alive(token))return null;
@@ -378,8 +500,8 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
  };
  let drag=null;mark.onpointerdown=e=>{if(!adjust)return;e.preventDefault();mark.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,b:{...box}}};mark.onpointermove=e=>{if(!drag)return;const r=cv.getBoundingClientRect();showBox(clampBox({...drag.b,x:drag.b.x+(e.clientX-drag.x)/r.width*cv.width,y:drag.b.y+(e.clientY-drag.y)/r.height*cv.height}))};mark.onpointerup=mark.onpointercancel=()=>drag=null;
  function bandControls(token){
-  if(!alive(token))return;card.replaceChildren();add('div','Bandas de resistencia','scan-title');const preview=cropCanvas(cv,box,box.h>box.w);preview.className='scan-crop';card.append(preview);add('p','Confirma los colores de izquierda a derecha. No se asigna un valor si los colores son dudosos.');
-  const proposed=active?.source==='Bandas y cuerpo axial'?active.stripes?.map(s=>stripeColor(s.rgb)):null;
+  if(!alive(token))return;card.replaceChildren();add('div','Bandas de resistencia','scan-title');const preview=cropCanvas(cv,box);preview.className='scan-crop';card.append(preview);add('p','Confirma las bandas en el orden de lectura, empezando por la primera cifra. Si están al revés, pulsa Invertir orden.');
+  const proposed=active?.bands||active?.bandCandidates?.[0]||(active?.source==='Bandas y cuerpo axial'?active.stripes?.map(s=>stripeColor(s.rgb)):null);
   const names=['Negro','Marrón','Rojo','Naranja','Amarillo','Verde','Azul','Violeta','Gris','Blanco','Dorado','Plateado'],color=['#222','#80431f','#e22','#ff8800','#e6d22c','#168a31','#2465df','#8c44bc','#999','#fff','#c6a24a','#bfc5ce'];
   const count=document.createElement('select');for(let n of [3,4,5,6])count.add(new Option(n+' bandas',n));count.value=proposed&&[3,4,5,6].includes(proposed.length)?String(proposed.length):'4';card.append(count);if(proposed&&[3,4,5,6].includes(proposed.length))add('p','Sugerencias de color detectadas. Corrige y completa las bandas antes de calcular.','scan-muted');
   const group=add('div','');const out=add('p','');const render=()=>{group.replaceChildren();out.textContent='';for(let i=0;i<+count.value;i++){const l=document.createElement('label');l.textContent='Banda '+(i+1);const s=document.createElement('select');s.add(new Option('Seleccionar color',''));for(let j=0;j<names.length;j++)s.add(new Option(names[j],j));if(proposed?.length===+count.value&&proposed[i]!==null)s.value=String(proposed[i]);s.onchange=()=>{s.style.borderColor=s.value===''?'':color[+s.value];out.textContent=''};l.append(s);group.append(l)}};count.onchange=render;render();button('Invertir orden',()=>{const selects=[...group.querySelectorAll('select')],v=selects.map(s=>s.value).reverse();selects.forEach((s,i)=>s.value=v[i]);out.textContent=''});
