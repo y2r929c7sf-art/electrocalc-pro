@@ -167,6 +167,108 @@ async function getOCR(){
   return window.Tesseract.createWorker('eng',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base});
  })().catch(e=>{ocrPromise=null;throw e});return ocrPromise;
 }
+// Candidate surface-mount package: a rectangular body between two symmetric
+// metallic terminals. It is NOT enough to determine the electrical type.
+export function smdPackageEvidence(canvas,x,y){
+ const W=canvas.width,H=canvas.height,ctx=canvas.getContext('2d',{willReadFrequently:true});
+ const radius=Math.min(450,Math.max(64,Math.max(W,H)*.55)),l=Math.max(0,Math.floor(x-radius)),t=Math.max(0,Math.floor(y-radius)),r=Math.min(W,Math.ceil(x+radius)),b=Math.min(H,Math.ceil(y+radius));
+ const w=r-l,h=b-t;if(w<14||h<14)return null;
+ const raw=ctx.getImageData(l,t,w,h).data,at=(a,b)=>{a=Math.round(a);b=Math.round(b);if(a<0||b<0||a>=w||b>=h)return null;const i=(b*w+a)*4;return [raw[i],raw[i+1],raw[i+2]]};
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+ const med=ps=>[0,1,2].map(k=>median(ps.map(p=>p[k])));
+ const metal=p=>p&&Math.max(...p)-Math.min(...p)<68&&(p[0]+p[1]+p[2])/3>80;
+ let best=null;
+ for(const vertical of [false,true]){
+  const tx=vertical?y-t:x-l,ty=vertical?x-l:y-t,aw=vertical?h:w,ah=vertical?w:h;
+  const px=(a,b)=>vertical?at(b,a):at(a,b);
+  for(let long=18;long<=Math.min(aw,radius*1.96);long*=1.16)for(const ratio of [1.7,2.1,2.6,3.2,4,5]){
+   const short=long/ratio;if(short<8||short>ah*.96)continue;
+   for(const dx of [-.10,0,.10])for(const dy of [-.12,0,.12]){
+    const cx=tx+long*dx,cy=ty+short*dy;
+    if(cx-long*.5<0||cy-short*.5<0||cx+long*.5>=aw||cy+short*.5>=ah)continue;
+    const get=(u,v)=>px(cx+u*long,cy+v*short),body=[],end1=[],end2=[],outside=[];
+    for(const v of [-.32,-.16,0,.16,.32]){
+     for(const u of [-.24,-.16,-.08,0,.08,.16,.24])body.push(get(u,v));
+     for(const u of [.33,.40,.46]){end1.push(get(-u,v));end2.push(get(u,v))}
+    }
+    const center=med(body),a=med(end1),d=med(end2),f1=end1.filter(metal).length/end1.length,f2=end2.filter(metal).length/end2.length;
+    if(f1<.60||f2<.60||dist(a,center)<39||dist(d,center)<39||dist(a,d)>110)continue;
+    const uniform=body.filter(p=>dist(p,center)<60).length/body.length;
+    if(uniform<.53)continue;
+    for(const u of [-.30,-.15,0,.15,.30])for(const v of [-.66,.66]){const p=get(u,v);if(p)outside.push(p)}
+    if(outside.length<6)continue;
+    const edge=outside.filter(p=>dist(p,center)>45).length/outside.length;
+    if(edge<.65)continue;
+    const inedge=[-.36,.36].flatMap(v=>[-.22,-.11,0,.11,.22].map(u=>get(u,v))).filter(p=>dist(p,center)<65).length/10;
+    if(inedge<.65)continue;
+    const score=uniform*.25+Math.min(f1,f2)*.25+inedge*.18+edge*.18+Math.min(1,(dist(a,center)+dist(d,center))/220)*.10+(1-Math.min(1,Math.hypot(dx,dy)))*.04;
+    if(!best||score>best.score)best={x:l+(vertical?cy-short/2:cx-long/2),y:t+(vertical?cx-long/2:cy-short/2),w:vertical?short:long,h:vertical?long:short,vertical,score};
+   }
+  }
+ }
+ return best&&best.score>=.80?best:null;
+}
+// Explicit printed decimal marker, not a generic part number or a bare number.
+export function explicitResistanceMark(value){
+ const code=String(value||'').trim().toUpperCase();
+ return /^(?:[0-9]{1,4}R[0-9]{0,3}|R[0-9]{1,4})$/.test(code)?code:null;
+}
+let recognitionTail=Promise.resolve();
+function queuedRecognition(fn){
+ const task=recognitionTail.then(fn,fn);
+ recognitionTail=task.catch(()=>{});
+ return task;
+}
+function rotate180(source){
+ const c=document.createElement('canvas');c.width=source.width;c.height=source.height;const g=c.getContext('2d');g.translate(c.width,c.height);g.rotate(Math.PI);g.drawImage(source,0,0);return c;
+}
+function markingCanvas(cv,box,tight=false){
+ let c=cropCanvas(cv,box,box.h>box.w,Math.max(1,Math.min(6,520/Math.max(box.w,box.h))));
+ if(tight){
+  const out=document.createElement('canvas');const w=c.width,h=c.height;
+  const frac=tight===2?.48:.65,vert=tight===2?.56:.75;out.width=Math.max(20,Math.round(w*frac));out.height=Math.max(16,Math.round(h*vert));
+  out.getContext('2d').drawImage(c,w*(1-frac)/2,h*(1-vert)/2,w*frac,h*vert,0,0,out.width,out.height);c=out;
+ }
+ return c;
+}
+function normalizeMark(source,binary=true){
+ const scale=Math.max(1,Math.min(4,400/source.width)),w=Math.round(source.width*scale),h=Math.round(source.height*scale);
+ const c=document.createElement('canvas');c.width=w+24;c.height=h+24;
+ const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(source,12,12,w,h);
+ const image=ctx.getImageData(12,12,w,h),d=image.data,hist=new Uint32Array(256);let total=0;
+ for(let i=0;i<d.length;i+=4){const v=Math.round(.299*d[i]+.587*d[i+1]+.114*d[i+2]);hist[v]++;total+=v;d[i]=d[i+1]=d[i+2]=v}
+ const n=w*h;let left=0,sum=0,max=-1,threshold=128,mid=128,acc=0;
+ for(let i=0;i<256;i++){acc+=hist[i];if(acc>=n/2){mid=i;break}}
+ for(let i=0;i<256;i++){left+=hist[i];sum+=i*hist[i];if(!left||left===n)continue;const mean1=sum/left,mean2=(total-sum)/(n-left),score=left*(n-left)*(mean1-mean2)**2;if(score>max){max=score;threshold=i}}
+ // Make ink dark on a white background; the body's dominant tone determines polarity.
+ const invert=mid<threshold;
+ for(let i=0;i<d.length;i+=4){const v=d[i];let a=binary?(v>threshold?255:0):Math.max(0,Math.min(255,(v-threshold)*2.4+128));if(invert)a=255-a;d[i]=d[i+1]=d[i+2]=a}
+ ctx.putImageData(image,12,12);return c;
+}
+export async function recognizeMark(cv,b,alive,preferSmd=false,strongPackage=false){
+ // Snapshot the selected region first; a queued OCR request must never read
+ // a different image after a user uploads another photograph.
+ const regular=markingCanvas(cv,b),tight=preferSmd?markingCanvas(cv,b,true):null,narrow=preferSmd?markingCanvas(cv,b,2):null;
+ return queuedRecognition(async()=>{
+  if(!alive())return null;
+  const w=await getOCR();
+  if(!alive())return null;
+  await w.setParameters({tessedit_pageseg_mode:preferSmd?'7':'6',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz-./ '});
+  let best=null;const votes=new Map();
+  const candidates=preferSmd?[normalizeMark(narrow),normalizeMark(narrow,false),normalizeMark(tight),tight,regular,rotate180(normalizeMark(tight))]:[regular,rotate180(regular)];
+  for(const c of candidates){
+   if(!alive())return null;
+   const {data}=await w.recognize(c);
+   if(!alive())return null;
+   const value=data.text.trim().replace(/\s+/g,' '),confidence=data.confidence;
+   if(value&&(!best||confidence>best.confidence))best={value,confidence};
+   const code=explicitResistanceMark(value);
+   if(preferSmd&&code){const list=votes.get(code)||[];list.push(confidence);votes.set(code,list);if(confidence>=(strongPackage?65:72)||list.length>=2&&Math.max(...list)>=55&&list.filter(x=>x>=40).length>=2)return {value:code,confidence:Math.max(...list),explicit:true,accepted:true};}
+  }
+  if(strongPackage&&best&&best.confidence>=80&&/^[0-9]{1,4}R[0-9O]{1,3}$/.test(best.value.toUpperCase())&&best.value.toUpperCase().includes('O')){const code=best.value.toUpperCase().replace(/O/g,'0');return {value:code,raw:best.value,confidence:best.confidence,explicit:true,accepted:true};}
+  return best&&best.confidence>=65?{...best,explicit:!!explicitResistanceMark(best.value)}:null;
+ });
+}
 export function mountScanner(container,{decode,formatOhms,bandValue}){
  container.innerHTML=`<section class="scan"><h2>ElectroScan</h2><p class="scan-muted">Fotografía la placa y toca la pieza que quieras identificar.</p>
  <div class="scan-actions"><button id="scan-camera">📷 Cámara</button><button id="scan-gallery">Galería</button></div>
@@ -200,21 +302,40 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
  function button(txt,fn){const b=add('button',txt);b.onclick=fn;return b}
  function renderResult(result,token){
   card.hidden=false;card.replaceChildren();active=result;
-  add('div',result?result.kind:'No identificado','scan-title');
+  add('div',result?.smd?'Resistencia SMD':result?result.kind:'No identificado','scan-title');
   add('div',result?'Identificación orientativa · '+result.source:'No hay evidencia visual suficiente para reconocer esta pieza.','scan-muted');
   const preview=cropCanvas(cv,box);preview.className='scan-crop';card.append(preview);
-  if(result&&result.kind==='Resistencia'){add('p','Si tiene bandas, confirma sus colores. Si tiene números, usa la lectura de código.');button('Leer bandas',()=>bandControls(token));}
+  if(result?.smd&&result.marking){const val=decode(result.marking);add('p',formatOhms(val),'scan-title');add('p','Código detectado: '+result.marking);if(result.rawMarking)add('p','El OCR leyó '+result.rawMarking+'. La O puede ser 0; confirma el código antes de utilizar el valor.','scan-muted');add('p','Valor nominal interpretado del marcado. Confirma el texto y el tipo antes de usar el valor.','scan-muted');button('Confirmar o corregir código',()=>readCode(token,result.marking));}
+  else if(result&&result.kind==='Resistencia'){add('p','Si tiene bandas, confirma sus colores. Si tiene números, usa la lectura de código.');button('Leer bandas',()=>bandControls(token));}
   else if(result&&result.kind==='Diodo')add('p','Busca la referencia y la banda de polaridad. La imagen no distingue con certeza un rectificador, Zener o TVS.');
   else if(result&&result.kind==='Condensador')add('p','Una pieza radial de color también puede ser un LED u otro componente. La capacidad y el voltaje requieren un marcado legible o medición.');
   else if(result&&result.kind==='Circuito integrado')add('p','Lee la referencia impresa para buscar su ficha técnica.');
-  button('Leer código o referencia',()=>readCode(token));
-  if(!result){button('Es una resistencia: leer bandas',()=>bandControls(token));add('p','Acerca la imagen o ajusta el área y vuelve a intentar.','scan-muted')}
+  if(!result?.smd)button('Leer código o referencia',()=>readCode(token));
+  if(!result){button('Introducir código SMD',()=>readCode(token,'',true));button('Es una resistencia: leer bandas',()=>bandControls(token));add('p','No todos los componentes se identifican por la forma. Puedes confirmar el marcado incluso si el detector no reconoce la pieza.','scan-muted')}
   add('p','Confirma el resultado antes de reparar o sustituir un componente.','scan-muted');
  }
  async function identify(x,y,manualBox){
   const token=++serial;lastTap={x,y};busy=true;adjust=false;mark.classList.remove('adjusting');$('scan-adjust').textContent='Ajustar área';card.hidden=true;showBox(manualBox||fallback(x,y));$('scan-adjust').disabled=false;$('scan-clear').disabled=false;setStatus('Analizando la pieza… La primera carga puede tardar.');
   try{
-   let local=null,global=null,errors=0;
+   let local=null,global=null,errors=0,ocrAttempted=false;
+   const pack=smdPackageEvidence(cv,x,y);
+   const readSmd=async(candidate,hasPackage)=>{
+    if(!alive(token))return null;
+    setStatus('Leyendo el marcado de la pieza…');
+    try{
+     const found=await recognizeMark(cv,candidate,()=>alive(token),true,hasPackage);
+     if(!alive(token)||!found||!found.explicit||!(found.accepted||found.confidence>=72))return null;
+     const marking=explicitResistanceMark(found.value);if(!marking)return null;
+     const ohms=decode(marking);if(!Number.isFinite(ohms))return null;
+     return {...candidate,kind:'Resistencia',smd:true,marking,rawMarking:found.raw,source:hasPackage?'Encapsulado de dos terminales y código impreso':'Código impreso compatible con resistencia; comprobar encapsulado'};
+    }catch(e){return null}
+   };
+   if(pack||manualBox){
+    ocrAttempted=true;const candidate=clampBox(manualBox||pack),read=await readSmd(candidate,!!pack);
+    if(!alive(token))return;
+    if(read){showBox(candidate);setStatus('Marcado de resistencia detectado.');renderResult(read,token);card.scrollIntoView({block:'nearest',behavior:'smooth'});return}
+    setStatus('Analizando la forma de la pieza…');
+   }
    const axial=legacyBoard?axialEvidence(cv,x,y):null,cap=legacyBoard?capacitorEvidence(cv,x,y):null;
    if(legacyBoard)try{local=await detectLocal(cv,x,y)}catch(e){errors++}
    if(!alive(token))return;
@@ -234,7 +355,13 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
     if(axial&&(!global||global.kind==='Resistencia'))result=axial;
     if(cap&&(!global||global.kind==='Condensador')&&(!axial||axial.stripes.length<3))result=cap;
    }
-   showBox(clampBox(manualBox||result||fallback(x,y)));
+   const selected=clampBox(manualBox||result||pack||fallback(x,y));
+   if(!ocrAttempted&&(!result||result.kind==='Resistencia'&&!axial)){
+    const read=await readSmd(selected,false);
+    if(!alive(token))return;
+    if(read)result=read;
+   }
+   showBox(selected);
    setStatus((errors===2||errors===1&&!legacyBoard)?'No se pudo cargar el motor. Comprueba la conexión y vuelve a intentar.':result?'Pieza seleccionada.':'No se pudo identificar con suficiente evidencia.');
    renderResult(result,token);if(cv.isConnected&&document.activeElement!==$('scan-zoom'))card.scrollIntoView({block:'nearest',behavior:'smooth'});
   }catch(e){if(alive(token)){setStatus('No se pudo completar el análisis.');renderResult(null,token)}}finally{if(alive(token))busy=false}
@@ -258,18 +385,18 @@ export function mountScanner(container,{decode,formatOhms,bandValue}){
   const group=add('div','');const out=add('p','');const render=()=>{group.replaceChildren();out.textContent='';for(let i=0;i<+count.value;i++){const l=document.createElement('label');l.textContent='Banda '+(i+1);const s=document.createElement('select');s.add(new Option('Seleccionar color',''));for(let j=0;j<names.length;j++)s.add(new Option(names[j],j));if(proposed?.length===+count.value&&proposed[i]!==null)s.value=String(proposed[i]);s.onchange=()=>{s.style.borderColor=s.value===''?'':color[+s.value];out.textContent=''};l.append(s);group.append(l)}};count.onchange=render;render();button('Invertir orden',()=>{const selects=[...group.querySelectorAll('select')],v=selects.map(s=>s.value).reverse();selects.forEach((s,i)=>s.value=v[i]);out.textContent=''});
   button('Calcular valor',()=>{try{const values=[...group.querySelectorAll('select')].map(x=>x.value);if(values.some(x=>x===''))throw Error('Confirma todas las bandas.');const r=bandValue(values.map(Number));out.textContent=formatOhms(r.ohms)+' · '+r.tolerance+'%'}catch(e){out.textContent=e.message}});button('Volver',()=>renderResult(active,token))
  }
- async function readCode(token){
-  if(!alive(token)||ocrBusy)return;ocrBusy=true;card.replaceChildren();add('div','Código o referencia','scan-title');const preview=cropCanvas(cv,box,box.h>box.w,Math.max(2,Math.min(5,450/Math.max(box.w,box.h))));preview.className='scan-crop';card.append(preview);const note=add('p','Preparando OCR local…','scan-muted');const input=document.createElement('input');input.placeholder='Confirma o escribe la referencia';input.autocomplete='off';input.autocapitalize='characters';card.append(input);const out=add('p','');
-  button('Interpretar resistencia SMD',()=>{try{if(active?.kind&&active.kind!=='Resistencia')throw Error('Este cálculo solo corresponde a resistencias.');out.textContent=formatOhms(decode(input.value))+' (si el marcado pertenece a una resistencia).'}catch(e){out.textContent=e.message}});
+ async function readCode(token,initial='',manual=false){
+  if(!alive(token)||ocrBusy)return;ocrBusy=true;card.replaceChildren();add('div','Código o referencia','scan-title');const preview=markingCanvas(cv,box);preview.className='scan-crop';card.append(preview);const note=add('p',initial?'Confirma el código detectado.':manual?'Introduce el marcado impreso.':'Preparando OCR local…','scan-muted');const input=document.createElement('input');input.placeholder='Ejemplo: 13R0';input.autocomplete='off';input.autocapitalize='characters';input.value=initial;card.append(input);const out=add('p','');
+  button('Interpretar resistencia SMD',()=>{try{out.textContent=formatOhms(decode(input.value))+' (si el marcado pertenece a una resistencia).'}catch(e){out.textContent=e.message}});
   button('Buscar ficha técnica',()=>{const q=input.value.trim();if(!q){out.textContent='Escribe o confirma primero la referencia.';return}window.open('https://www.google.com/search?q='+encodeURIComponent(q+' datasheet'),'_blank','noopener,noreferrer')});
   button('Volver',()=>{ocrBusy=false;renderResult(active,token)});
+  if(initial||manual){ocrBusy=false;return;}
   try{
-   const w=await getOCR();if(!alive(token))return;
-   await w.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdefghijklmnopqrstuvwxyz-./ '});
-   const candidates=[preview];const opposite=document.createElement('canvas');opposite.width=preview.width;opposite.height=preview.height;const g=opposite.getContext('2d');g.translate(opposite.width,opposite.height);g.rotate(Math.PI);g.drawImage(preview,0,0);candidates.push(opposite);
-   let best=null;for(const c of candidates){const {data}=await w.recognize(c);if(!alive(token)||!card.contains(input))return;const value=data.text.trim().replace(/\s+/g,' ');if(value&&(!best||data.confidence>best.confidence))best={value,confidence:data.confidence}}
-   if(best&&best.confidence>=65){input.value=best.value;note.textContent='Revisa y confirma el texto leído; puede contener errores.'}
-   else note.textContent='El marcado no es legible con suficiente claridad. Acerca la cámara o escribe la referencia.';
-  }catch(e){if(alive(token))note.textContent='OCR no disponible. Puedes introducir la referencia.'}finally{ocrBusy=false}
+   const best=await recognizeMark(cv,box,()=>alive(token)&&card.contains(input),false);
+   if(!alive(token)||!card.contains(input))return;
+   if(best){input.value=best.value;note.textContent='Revisa y confirma el texto leído; puede contener errores.'}
+   else note.textContent='No se pudo leer el marcado con suficiente confianza. Puedes escribirlo aquí.';
+  }catch(e){if(alive(token)&&card.contains(input))note.textContent='OCR no disponible. Puedes introducir la referencia.'}finally{if(alive(token))ocrBusy=false}
+
  }
 }
